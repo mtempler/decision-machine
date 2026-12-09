@@ -781,6 +781,7 @@
             style="width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface2);color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:all 0.15s;">
             <option value="">Select…</option>
             <option value="pdfs">PDFs - Probability Distribution</option>
+            <option value="supply">Supply &amp; Demand</option>
           </select>
         </div>
       </div>
@@ -1455,7 +1456,7 @@ async function submitSmlJob() {
   const errEl      = document.getElementById('smlError');
   errEl.classList.remove('show');
 
-  if (!process) { errEl.textContent = 'Select a measurement type (Binary, Units, or PDFs).'; errEl.classList.add('show'); return; }
+  if (!process) { errEl.textContent = 'Select a measurement type (Binary, Units, or a Decision Machine).'; errEl.classList.add('show'); return; }
 
   const headers      = (s.headers || []).slice(1);
   const measurements = headers.join(',');

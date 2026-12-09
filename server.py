@@ -1096,6 +1096,7 @@ def submit_sml():
             f'Crumbs = {user_output}\n\n'
         )
     elif process == 'supply':
+        # Crumbs are required so SML Views can match supply outputs to their view.
         ini_filename = f'supply_{descriptor}.ini'
         ini_content  = (
             f'[Default]\n'
