@@ -61,6 +61,13 @@ a = Analysis(
         'pycognito.aws_srp',
         'pycognito.exceptions',
         'pycognito.utils',
+        # cryptography — client-side encryption of uploads (server.py encrypt_blob).
+        # Imported inside a function, so list it explicitly to be safe.
+        'cryptography',
+        'cryptography.hazmat.primitives.ciphers.aead',
+        'cryptography.hazmat.primitives.asymmetric.padding',
+        'cryptography.hazmat.primitives.serialization',
+        'cryptography.hazmat.bindings._rust',
         # stdlib used by server.py
         'configparser',
         'threading',

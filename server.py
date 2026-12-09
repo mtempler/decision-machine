@@ -11,6 +11,7 @@ Directory layout:
 import sys, json, os, uuid, csv, re, configparser, io, threading, time, shutil, logging, gzip
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from werkzeug.exceptions import HTTPException
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 #
@@ -956,6 +957,41 @@ def parse_csv_meta(path):
     return {'headers': headers, 'dateRange': [dates[0], dates[-1]], 'length': length, 'warning': warning}
 
 
+# ── Client-side encryption of uploads ──────────────────
+# Time-series are encrypted before they leave this machine. A fresh AES-256-GCM key
+# is made for every upload; that key is wrapped with the RSA public key below, and
+# the wrapped key travels inside the file. Only the KMS key's private half (held by
+# the processing Lambda's role) can unwrap it. The public key is not secret.
+# Blob layout: b'SMLE1' | u16 wrapped_len | wrapped_key | 12-byte nonce | ciphertext+tag
+# The upload's filename is bound in as authenticated data, so a blob cannot be
+# renamed or swapped without failing decryption.
+SML_UPLOAD_PUBLIC_KEY_PEM = b"""-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjMYpCiWmvac76P49OgVY
+1EJN1JZEM2A7IAFcmfkJX6jvzdui1OgZoRFVgp91AOWnE3H9A+yzJkajRL0A3auU
+awb2bSFezdcUU4yi7IpwjhYnSm684Z64dz4lNi5qgZjmPcAuvu97rihFvodTfJhT
+/HF47n67VDjnggSg7zOgzbx81oyW+YSFEFFp813L2jt096iccS0YlcRdZR9HAscR
+RgnnHqlHk0CCfEevLhxcohnlXkRihFV5ZcOE4Eu9aS6uiVwsc1HJEpKVcNKX7Pv3
+jGNMAh6itSpcfSXQztCBpl46jCdbJBDnvV6tQR7Dx0WvgR0l665fonvrrm7Ov/0C
+twIDAQAB
+-----END PUBLIC KEY-----
+"""
+SML_BLOB_MAGIC = b'SMLE1'
+
+def encrypt_blob(plaintext: bytes, aad: bytes) -> bytes:
+    """Encrypt for upload. Raises on any problem — callers must never fall back to plaintext."""
+    import struct
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    pub     = serialization.load_pem_public_key(SML_UPLOAD_PUBLIC_KEY_PEM)
+    key     = AESGCM.generate_key(bit_length=256)
+    nonce   = os.urandom(12)
+    ct      = AESGCM(key).encrypt(nonce, plaintext, aad)
+    wrapped = pub.encrypt(key, padding.OAEP(
+        mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+    return SML_BLOB_MAGIC + struct.pack('>H', len(wrapped)) + wrapped + nonce + ct
+
+
 # ── SML Job Submit ────────────────────────────────────────
 @app.route('/api/submit-sml', methods=['POST'])
 def submit_sml():
@@ -1090,10 +1126,19 @@ def submit_sml():
         first_newline = raw.find(b'\n')
         data_no_header = raw[first_newline + 1:] if first_newline != -1 else raw
 
+        # Encrypt before upload. Fail closed: if encryption is unavailable the job
+        # is NOT submitted — never send the time-series as plaintext.
+        try:
+            encrypted_body = encrypt_blob(data_no_header, data_filename.encode('utf-8'))
+        except Exception as e:
+            logging.error(f'Upload encryption failed: {e}', exc_info=True)
+            abort(500, 'Could not encrypt the data file, so the job was not submitted. '
+                       'Please reinstall or upgrade SML-App.')
+
         s3.put_object(
             Bucket=INPUT_BUCKET,
             Key=f'OnDemand/{data_filename}',
-            Body=data_no_header,
+            Body=encrypted_body,
             ACL='bucket-owner-full-control'
         )
 
@@ -1107,6 +1152,8 @@ def submit_sml():
 
     except PasswordChangeRequiredError as e:
         return jsonify({'error': str(e), 'password_change_required': True}), 401
+    except HTTPException:
+        raise        # keep deliberate aborts (e.g. encryption failure) intact
     except Exception as e:
         abort(500, f'S3 upload failed: {str(e)}')
 
