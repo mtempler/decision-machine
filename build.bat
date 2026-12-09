@@ -74,6 +74,15 @@ echo port = 5000
 
 echo Config written ^(Cognito user pool: !USER_POOL_ID!^)
 
+:: -- Remove any previous exe first ------------------------
+:: If this build fails, an old dist\SML-App.exe would otherwise still be
+:: sitting there looking like the output of this run.
+if exist dist\SML-App.exe del /f /q dist\SML-App.exe
+if exist dist\SML-App.exe (
+    echo BUILD FAILED. Cannot remove old dist\SML-App.exe - is SML-App still running?
+    exit /b 1
+)
+
 :: -- Run PyInstaller ------------------------------------
 python -m PyInstaller sml-app.spec --noconfirm --clean
 
@@ -82,6 +91,11 @@ if errorlevel 1 (
     echo BUILD FAILED. Check output above.
     exit /b 1
 )
+
+:: -- Build ID: first 12 hex chars of the exe's SHA-256 -------
+:: Same value the fulfill email shows and the running app logs at startup.
+set BUILD_ID=unknown
+for /f "usebackq delims=" %%H in (`powershell -NoProfile -Command "(Get-FileHash 'dist\SML-App.exe' -Algorithm SHA256).Hash.Substring(0,12).ToLower()"`) do set BUILD_ID=%%H
 
 :: -- Package into a tester ZIP -------------------------
 set DIST_DIR=dist\SML-App-%CUSTID%
@@ -108,6 +122,7 @@ powershell -Command "Compress-Archive -Path '%DIST_DIR%\*' -DestinationPath 'dis
 echo.
 echo -- Build complete ---------------------------------
 echo Executable : dist\SML-App.exe
+echo Build ID   : %BUILD_ID%
 echo Tester ZIP : dist\SML-App-%CUSTID%.zip
 echo.
 
