@@ -977,6 +977,12 @@ twIDAQAB
 """
 SML_BLOB_MAGIC = b'SMLE1'
 
+# Only these processes upload an encrypted data file. Everything else (binary/config_,
+# units/measure_, pdfs_, interaction_, corr_, forecast_) uploads plaintext exactly as
+# before, because their Lambdas have no decryption step. Add a process here only after
+# its Lambda can decrypt (cryptography layer + DECRYPT_KEY_ID + key policy + decrypt_blob).
+ENCRYPTED_PROCESSES = {'supply'}
+
 def encrypt_blob(plaintext: bytes, aad: bytes) -> bytes:
     """Encrypt for upload. Raises on any problem — callers must never fall back to plaintext."""
     import struct
@@ -1015,8 +1021,8 @@ def submit_sml():
 
     if not series_filename: abort(400, 'series_filename required')
     if not descriptor:      abort(400, 'descriptor required')
-    if process not in ('binary', 'units', 'pdfs', 'interaction', 'corr', 'forecast'):
-        abort(400, 'process must be binary, units, pdfs, interaction, corr, or forecast')
+    if process not in ('binary', 'units', 'pdfs', 'interaction', 'corr', 'forecast', 'supply'):
+        abort(400, 'process must be binary, units, pdfs, interaction, corr, forecast, or supply')
     if not custid:          abort(400, 'custid not configured')
 
     # TSU balance guards
@@ -1089,6 +1095,14 @@ def submit_sml():
             f'Measurements = {measurements}\n'
             f'Crumbs = {user_output}\n\n'
         )
+    elif process == 'supply':
+        ini_filename = f'supply_{descriptor}.ini'
+        ini_content  = (
+            f'[Default]\n'
+            f'FileOutput = {file_output}\n'
+            f'Measurements = {measurements}\n'
+            f'Crumbs = {user_output}\n\n'
+        )
     else:  # forecast
         ini_filename = f'forecast_{descriptor}.ini'
         ini_content  = (
@@ -1126,19 +1140,23 @@ def submit_sml():
         first_newline = raw.find(b'\n')
         data_no_header = raw[first_newline + 1:] if first_newline != -1 else raw
 
-        # Encrypt before upload. Fail closed: if encryption is unavailable the job
-        # is NOT submitted — never send the time-series as plaintext.
-        try:
-            encrypted_body = encrypt_blob(data_no_header, data_filename.encode('utf-8'))
-        except Exception as e:
-            logging.error(f'Upload encryption failed: {e}', exc_info=True)
-            abort(500, 'Could not encrypt the data file, so the job was not submitted. '
-                       'Please reinstall or upgrade SML-App.')
+        # Encrypt only for processes whose Lambda can decrypt (ENCRYPTED_PROCESSES).
+        # Fail closed for those: if encryption is unavailable the job is NOT
+        # submitted — never send an encrypted-process time-series as plaintext.
+        if process in ENCRYPTED_PROCESSES:
+            try:
+                upload_body = encrypt_blob(data_no_header, data_filename.encode('utf-8'))
+            except Exception as e:
+                logging.error(f'Upload encryption failed: {e}', exc_info=True)
+                abort(500, 'Could not encrypt the data file, so the job was not submitted. '
+                           'Please reinstall or upgrade SML-App.')
+        else:
+            upload_body = data_no_header
 
         s3.put_object(
             Bucket=INPUT_BUCKET,
             Key=f'OnDemand/{data_filename}',
-            Body=encrypted_body,
+            Body=upload_body,
             ACL='bucket-owner-full-control'
         )
 
