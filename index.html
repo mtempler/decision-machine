@@ -315,8 +315,8 @@
   .cell-sml  .job-file-dot { background: var(--green); }
   .cell-pdfs .job-file-dot { background: var(--amber); }
   .job-file-info { flex: 1; min-width: 0; }
-  .job-file-name { font-family: 'DM Mono', monospace; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .job-file-desc { font-size: 10px; color: var(--text-faint); font-family: 'DM Mono', monospace; margin-top: 1px; }
+  .job-file-name { font-family: 'DM Mono', monospace; color: var(--text); overflow-wrap: anywhere; word-break: break-all; }
+  .job-file-desc { font-size: 10px; color: var(--text-faint); font-family: 'DM Mono', monospace; margin-top: 1px; overflow-wrap: anywhere; word-break: break-all; }
   .job-file-arrow { flex-shrink: 0; color: var(--text-faint); opacity: 0; transition: opacity 0.15s; }
   .job-file-row:hover .job-file-arrow { opacity: 1; }
   .cell-sml  .job-file-row:hover .job-file-arrow { color: var(--green); }
@@ -1068,7 +1068,7 @@ function renderParallelGrid() {
   function jobFileRowHtml(f, navBase) {
     const date = new Date(f.modifiedAt).toLocaleDateString();
     return `
-      <div class="job-file-row" onclick="navigateJobFile(event,'${navBase}','${escHtml(f.filename)}')">
+      <div class="job-file-row" onclick="navigateJobFile(event,'${f.process === 'supply' ? '/pdfs-table.html' : navBase}','${escHtml(f.filename)}')">
         <div class="job-file-dot"></div>
         <div class="job-file-info">
           <div class="job-file-name">${escHtml(f.descriptor || f.filename)}</div>

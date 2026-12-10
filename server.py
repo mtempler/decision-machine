@@ -263,29 +263,6 @@ def _verify_custid_matches_cognito():
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
 
-# ── Build ID ──────────────────────────────────────────
-# First 12 hex chars of the SHA-256 of the running .exe itself. Nothing has to
-# be stamped at build time: the same bytes always give the same ID, so it can
-# be compared directly against build.bat's printed ID (what was built), the
-# fulfill email (what was delivered) and this line (what is actually running).
-# Plain `python server.py` / launcher.py runs report 'dev'.
-def _compute_build_id():
-    if not getattr(sys, 'frozen', False):
-        return 'dev'
-    try:
-        import hashlib
-        h = hashlib.sha256()
-        with open(sys.executable, 'rb') as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b''):
-                h.update(chunk)
-        return h.hexdigest()[:12]
-    except Exception as e:
-        logging.warning(f'Could not compute build ID: {e}')
-        return 'unknown'
-
-BUILD_ID = _compute_build_id()
-logging.info(f'SML-App build {BUILD_ID}')
-
 
 import sys
 
@@ -328,7 +305,7 @@ def root():
 
 @app.route('/<page>.html')
 def pages(page):
-    allowed = {'index', 'measurements', 'job-plot', 'dm-plot', 'setup'}
+    allowed = {'index', 'measurements', 'job-plot', 'dm-plot', 'pdfs-table', 'setup'}
     if page not in allowed:
         abort(404)
     return send_from_directory(BASE, f'{page}.html')
@@ -385,7 +362,7 @@ def save_setup():
 # ── Config endpoint ───────────────────────────────────
 @app.route('/api/config')
 def get_config():
-    return jsonify({'custid': CUSTID, 'email': EMAIL, 'build': BUILD_ID})
+    return jsonify({'custid': CUSTID, 'email': EMAIL})
 
 # ── Auth status ───────────────────────────────────────
 # Exercises get_boto_session() (cheap once cached — only does real work when
@@ -590,15 +567,11 @@ def request_upgrade():
     accept already emits on registration, so fulfill rebuilds this custid's
     package unmodified. The Lambda re-validates upgrade_available itself —
     this route just gets a Cognito-authenticated request there and surfaces
-    a clear error if the build isn't configured for it yet.
-
-    Every error path here returns jsonify(...), never abort() — abort()
-    renders a plain HTML page with no error handler registered, which
-    silently swallows the actual message before it reaches the browser."""
+    a clear error if the build isn't configured for it yet."""
     if not CUSTID:
-        return jsonify({'error': 'custid not configured'}), 400
+        abort(400, 'custid not configured')
     if not UPGRADE_TRIGGER_URL:
-        return jsonify({'error': 'Upgrade trigger endpoint not configured for this build.'}), 500
+        abort(500, 'Upgrade trigger endpoint not configured for this build.')
 
     try:
         get_boto_session()          # ensures a fresh Cognito session
@@ -609,7 +582,7 @@ def request_upgrade():
     except PasswordChangeRequiredError as e:
         return jsonify({'error': str(e), 'password_change_required': True}), 401
     except Exception as e:
-        return jsonify({'error': f'Could not reach Cognito to authorize the upgrade request: {e}'}), 502
+        abort(502, f'Could not reach Cognito to authorize the upgrade request: {e}')
 
     import urllib.request, urllib.error
     req = urllib.request.Request(
@@ -627,11 +600,9 @@ def request_upgrade():
             detail = json.loads(detail).get('error', detail)
         except Exception:
             pass
-        logging.error(f'Upgrade trigger returned {e.code} for custid={CUSTID}: {detail}')
-        return jsonify({'error': detail or 'Upgrade request failed'}), e.code
+        abort(e.code, detail or 'Upgrade request failed')
     except Exception as e:
-        logging.error(f'Could not reach upgrade trigger for custid={CUSTID}: {e}', exc_info=True)
-        return jsonify({'error': f'Could not reach the upgrade service: {e}'}), 502
+        abort(502, f'Could not reach the upgrade service: {e}')
 
     logging.info(f'Upgrade requested for custid={CUSTID}')
     return jsonify(body)
@@ -753,8 +724,8 @@ def parse_jobfile(filename):
         'slug':       slug,
         'process':    process,
         'descriptor': descriptor,
-        'is_pdfs':    process in ('pdfs', 'interaction', 'corr', 'forecast'),
-        'is_sml':     process not in ('pdfs', 'interaction', 'corr', 'forecast', '', 'unknown'),
+        'is_pdfs':    process in ('pdfs', 'interaction', 'corr', 'forecast', 'supply'),
+        'is_sml':     process not in ('pdfs', 'interaction', 'corr', 'forecast', 'supply', '', 'unknown'),
         'parsed':     parsed,
     }
 
@@ -791,6 +762,7 @@ def list_jobfiles():
 JOBFILE_HEADERS = {
     'binary': 'Symbol,TS,value,p+,p-,energy,power,resistance,noise,T,FE,therm_p+,therm_p-',
     'units':  'Symbol,TS,value,momentum,energy,free energy,free entropy,temperature,expected demand,expected E,delta demand',
+    'supply': 'Symbol,TS,value,momentum,energy,expected_demand,d_demand,suscep_demand',
 }
 
 @app.route('/api/jobfiles/<filename>/csv')
