@@ -275,7 +275,7 @@ function render(text) {
              .map(r => ({ t: tsEpoch(r[1]), ts: r[1], v: r.slice(3).map(parseFloat) }))
              .filter(p => !isNaN(p.t) && p.v.every(x => !isNaN(x)))
              .sort((a, b) => a.t - b.t);
-  histUnits = units; visible = units.map(() => true);
+  histUnits = units; visible = units.map((_, k) => k < DEFAULT_VISIBLE);
 
   const sumA = units.reduce((s, u) => s + u.actual, 0);
   const sumO = units.reduce((s, u) => s + u.optimal, 0);
@@ -299,7 +299,7 @@ function render(text) {
           <thead><tr><th>Symbol</th><th>Actual Supply</th><th>Minimum-Cost Supply</th><th class="hist">History</th></tr></thead>
           <tbody>
             ${units.map((u, k) => `<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COLORS[k % COLORS.length]};margin-right:10px"></span>${escHtml(u.name)}</td><td>${fmt(u.actual)}</td><td>${fmt(u.optimal)}</td>
-              <td class="hist"><input type="checkbox" checked onchange="toggleUnit(${k}, this.checked)" title="Show ${escHtml(u.name)} history"></td></tr>`).join('')}
+              <td class="hist"><input type="checkbox" ${visible[k] ? 'checked' : ''} onchange="toggleUnit(${k}, this.checked)" title="Show ${escHtml(u.name)} history"></td></tr>`).join('')}
             <tr class="total"><td>Demand</td><td>${fmt(sumA)}</td><td>${fmt(sumO)}</td><td class="hist"></td></tr>
           </tbody>
         </table>
@@ -333,6 +333,7 @@ function escHtml(s) {
 
 
 // ── HISTORY PLOT ───────────────────────────────────────
+const DEFAULT_VISIBLE = 2;   // plot only the first two units by default; the rest are opt-in
 const COLORS = ['#2e7eff', '#ff4d6a', '#2de8a0', '#ffb347', '#a78bfa', '#22d3ee'];
 let hist = [], histUnits = [], visible = [], plotGeom = null;
 
