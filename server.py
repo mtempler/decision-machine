@@ -305,7 +305,7 @@ def root():
 
 @app.route('/<page>.html')
 def pages(page):
-    allowed = {'index', 'measurements', 'job-plot', 'dm-plot', 'pdfs-table', 'setup'}
+    allowed = {'index', 'measurements', 'job-plot', 'dm-plot', 'pdfs-table', 'supply-table', 'setup'}
     if page not in allowed:
         abort(404)
     return send_from_directory(BASE, f'{page}.html')
@@ -762,7 +762,7 @@ def list_jobfiles():
 JOBFILE_HEADERS = {
     'binary': 'Symbol,TS,value,p+,p-,energy,power,resistance,noise,T,FE,therm_p+,therm_p-',
     'units':  'Symbol,TS,value,momentum,energy,free energy,free entropy,temperature,expected demand,expected E,delta demand',
-    'supply': 'Symbol,TS,value,momentum,energy,expected_demand,d_demand,suscep_demand',
+    'supply': 'Symbol,TS,value,s1_actual,s1_optimal,s2_actual,s2_optimal',   # closed-circuit, 2 units (see get_jobfile_csv)
 }
 
 @app.route('/api/jobfiles/<filename>/csv')
@@ -772,6 +772,15 @@ def get_jobfile_csv(filename):
     if not p.exists() or not p.is_file(): abort(404)
     info   = parse_jobfile(filename)
     header = JOBFILE_HEADERS.get(info['process'])
+    if info['process'] == 'supply':
+        # Two layouts exist: closed circuit (7 columns: one actual/optimal pair per unit)
+        # and the earlier open-circuit output (8 columns).
+        with open(p, 'rb') as fh:
+            ncols = fh.readline().count(b',') + 1
+        if ncols == 8:
+            header = 'Symbol,TS,value,momentum,energy,expected_demand,d_demand,suscep_demand'
+        elif ncols >= 7 and ncols % 2 == 1:
+            header = 'Symbol,TS,value,' + ','.join(f's{k//2+1}_{"actual" if k%2==0 else "optimal"}' for k in range(ncols-3))
     if header:
         raw  = p.read_bytes()
         data = (header + '\n').encode('utf-8') + raw

@@ -781,7 +781,7 @@
             style="width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface2);color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:all 0.15s;">
             <option value="">Select…</option>
             <option value="pdfs">PDFs - Probability Distribution</option>
-            <!-- Supply & Demand hidden for now (closed-circuit output not ready): <option value="supply">Supply &amp; Demand</option> -->
+            <option value="supply">Supply &amp; Demand</option>
           </select>
         </div>
       </div>
@@ -1068,7 +1068,7 @@ function renderParallelGrid() {
   function jobFileRowHtml(f, navBase) {
     const date = new Date(f.modifiedAt).toLocaleDateString();
     return `
-      <div class="job-file-row" onclick="navigateJobFile(event,'${f.process === 'supply' ? '/pdfs-table.html' : navBase}','${escHtml(f.filename)}')">
+      <div class="job-file-row" onclick="navigateJobFile(event,'${f.process === 'supply' ? '/supply-table.html' : navBase}','${escHtml(f.filename)}')">
         <div class="job-file-dot"></div>
         <div class="job-file-info">
           <div class="job-file-name">${escHtml(f.descriptor || f.filename)}</div>

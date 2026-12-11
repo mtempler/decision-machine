@@ -18,6 +18,7 @@ a = Analysis(
         ('job-plot.html',     '.'),
         ('dm-plot.html',      '.'),
         ('pdfs-table.html',   '.'),
+        ('supply-table.html', '.'),
         ('setup.html',        '.'),
         # Region config — must ship for /api/regions (and setup.html's
         # region dropdown) to have anything to read; launcher.py refreshes
