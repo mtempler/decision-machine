@@ -275,6 +275,9 @@ function render(text) {
              .map(r => ({ t: tsEpoch(r[1]), ts: r[1], v: r.slice(3).map(parseFloat) }))
              .filter(p => !isNaN(p.t) && p.v.every(x => !isNaN(x)))
              .sort((a, b) => a.t - b.t);
+  // The first hours are start-up and distort the scale; the plot begins SKIP_START time-stamps in.
+  // (The table above always reads the latest row, so it is unaffected.)
+  if (hist.length > SKIP_START) hist = hist.slice(SKIP_START);
   histUnits = units; visible = units.map((_, k) => k < DEFAULT_VISIBLE);
 
   const sumA = units.reduce((s, u) => s + u.actual, 0);
@@ -309,7 +312,7 @@ function render(text) {
         : 'Table shows the most recent hour in the file. Both columns sum to demand.'}</div>
     </div>
     <div class="table-card supply-card chart-card">
-      <div class="table-header"><h3>History</h3><span class="table-meta">hourly · UTC</span></div>
+      <div class="table-header"><h3>History</h3><span class="table-meta">hourly · UTC · starts after the first 20 time-stamps</span></div>
       <div class="chart-legend"><span><i></i>Actual supply</span><span><i class="dash"></i>Minimum-cost supply</span></div>
       <div class="chart-body"><canvas id="histCanvas"></canvas><div class="chart-tip" id="histTip"></div></div>
     </div>`;
@@ -333,6 +336,7 @@ function escHtml(s) {
 
 
 // ── HISTORY PLOT ───────────────────────────────────────
+const SKIP_START = 20;       // time-stamps omitted from the start of the plot (start-up phase)
 const DEFAULT_VISIBLE = 2;   // plot only the first two units by default; the rest are opt-in
 const COLORS = ['#2e7eff', '#ff4d6a', '#2de8a0', '#ffb347', '#a78bfa', '#22d3ee'];
 let hist = [], histUnits = [], visible = [], plotGeom = null;
