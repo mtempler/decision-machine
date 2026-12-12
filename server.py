@@ -658,6 +658,27 @@ def delete_view(vid):
     return '', 204
 
 # ── Series ────────────────────────────────────────────
+# ── Units of measure ──────────────────────────────────
+# Units belong to the uploaded dataset (one entry in views.json). Either the text the
+# user typed, kept exactly as written, or "mixed" (the columns have different units).
+# Used only inside SML-App to label plots; never sent to AWS or put in filenames.
+def clean_units(units, mixed):
+    mixed = str(mixed).strip().lower() in ('1', 'true', 'yes', 'on')
+    units = '' if mixed else str(units or '').strip()[:60]
+    return units, mixed
+
+@app.route('/api/views/<vid>/series/<sid>/units', methods=['PUT'])
+def set_series_units(vid, sid):
+    views = read_json(VIEWS_FILE, [])
+    v = find(views, vid)
+    if not v: abort(404)
+    s = find(v['series'], sid)
+    if not s: abort(404)
+    b = request.get_json(silent=True) or {}
+    s['units'], s['mixed'] = clean_units(b.get('units', ''), b.get('mixed', False))
+    write_json(VIEWS_FILE, views)
+    return jsonify({'units': s['units'], 'mixed': s['mixed']})
+
 @app.route('/api/views/<vid>/series', methods=['POST'])
 def upload_series(vid):
     views = read_json(VIEWS_FILE, [])
@@ -671,10 +692,11 @@ def upload_series(vid):
     try: meta = parse_csv_meta(dest)
     except ValueError as e: dest.unlink(missing_ok=True); abort(400, str(e))
     if not header: header = ','.join(meta['headers'][1:])
+    units, mixed = clean_units(request.form.get('units',''), request.form.get('mixed',''))
     s = {'id':'series-'+uuid.uuid4().hex[:10], 'name':Path(f.filename).name,
          'filename':stored, 'header':header, 'uploadedAt':now(),
          'headers':meta['headers'], 'dateRange':meta['dateRange'],
-         'length':meta['length']}
+         'length':meta['length'], 'units':units, 'mixed':mixed}
     v['series'].append(s); write_json(VIEWS_FILE, views)
     resp = jsonify(s)
     if meta.get('warning'):
@@ -740,11 +762,24 @@ def list_jobfiles():
             slug = re.sub(r'[^a-z0-9]', '', v.get('title','').lower())
         if slug:
             slug_map[slug] = v['id']
+    views_by_id = {v['id']: v for v in views}
+    def units_for(view_id, descriptor):
+        # The output descriptor starts with the uploaded series' file name (without .csv);
+        # take the longest such match.
+        best = None
+        for sr in (views_by_id.get(view_id) or {}).get('series', []):
+            stem = Path(sr.get('name', '')).stem
+            if stem and descriptor.startswith(stem) and (best is None or len(stem) > len(Path(best['name']).stem)):
+                best = sr
+        return ((best or {}).get('units', ''), bool((best or {}).get('mixed', False)))
     files = []
     for p in sorted(JOBS.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
         if p.is_file() and p.suffix.lower() == '.csv':
             info = parse_jobfile(p.name)
+            _u, _m = units_for(slug_map.get(info['slug']), info['descriptor'])
             files.append({
+                'units':         _u,
+                'mixed':         _m,
                 'filename':      p.name,
                 'is_pdfs':       info['is_pdfs'],
                 'is_sml':        info['is_sml'],
@@ -1052,6 +1087,8 @@ def submit_sml():
         for s in v.get('series', []):
             if s.get('filename') == series_filename:
                 data_path = INPUT / series_filename
+                if process == 'supply' and s.get('mixed'):
+                    abort(400, 'Supply & Demand needs one set of units for every column; this series is marked Mixed.')
                 break
 
     if not data_path or not data_path.exists():

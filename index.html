@@ -705,6 +705,18 @@
         <small>or drag and drop</small>
       </div>
       <input type="file" id="fileInput" accept=".csv" style="display:none" onchange="handleFile(this.files[0])">
+      <div style="margin-top:14px;">
+        <label class="form-label">Units of measure *</label>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <input class="form-input" id="uploadUnits" list="unitsSuggest" maxlength="60" autocomplete="off"
+            placeholder="e.g. MWh, $/MWh, kW" oninput="updateUploadReady()" style="flex:1;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;">
+            <input type="checkbox" id="uploadMixed" onchange="toggleUploadMixed()" style="accent-color:var(--amber);"> Mixed
+          </label>
+        </div>
+        <datalist id="unitsSuggest"><option value="MWh"><option value="$/MWh"><option value="kW"><option value="$"><option value="%"></datalist>
+        <div style="font-size:11px;color:var(--text-faint);margin-top:5px;">Used to label plots. Check <strong>Mixed</strong> if the columns have different units — Supply &amp; Demand is then unavailable.</div>
+      </div>
       <div class="error-msg"   id="uploadError"></div>
       <div class="success-msg" id="uploadSuccess"></div>
     </div>
@@ -791,6 +803,21 @@
     <div class="form-group">
       <label class="form-label">Measurements <span style="font-size:10px;color:var(--text-faint);text-transform:none;letter-spacing:0;font-weight:400;">— from series headers, locked</span></label>
       <div id="smlMeasurements" style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text-dim);padding:8px 13px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);line-height:1.6;word-break:break-all;max-height:72px;overflow-y:auto;"></div>
+    </div>
+
+    <!-- Units -->
+    <div class="form-group">
+      <label class="form-label">Units <span style="font-size:10px;color:var(--text-faint);text-transform:none;letter-spacing:0;font-weight:400;">— labels the plots</span></label>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <input class="form-input" id="smlUnits" list="unitsSuggest" maxlength="60" autocomplete="off"
+          placeholder="e.g. MWh, $/MWh, kW" oninput="onSmlUnitsChange()" style="flex:1;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);white-space:nowrap;cursor:pointer;">
+          <input type="checkbox" id="smlMixed" onchange="onSmlUnitsChange()" style="accent-color:var(--amber);"> Mixed
+        </label>
+      </div>
+      <div id="smlUnitsWarn" style="display:none;font-size:11px;color:var(--amber);margin-top:6px;line-height:1.5;">
+        ⚠ Mixed units — Supply &amp; Demand is not available. It needs the same units on every column.
+      </div>
     </div>
 
     <!-- Error -->
@@ -1277,7 +1304,7 @@ function renderCardInner(v) {
         </div>
       </div>
       <div class="series-actions">
-        <span style="font-size:10px;color:var(--text-faint);font-family:'DM Mono',monospace;">${s.length}pts</span>
+        <span style="font-size:10px;color:var(--text-faint);font-family:'DM Mono',monospace;">${s.length}pts${s.mixed ? ' · mixed' : (s.units ? ' · ' + escHtml(s.units) : '')}</span>
         <button class="btn-sml" onclick="event.stopPropagation();openSmlModal('${v.id}','${s.id}')" title="Submit SML job">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="8" height="8"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
           SML
@@ -1394,6 +1421,11 @@ async function openSmlModal(viewId, seriesId) {
   const headers = (s.headers || []).slice(1);
   document.getElementById('smlMeasurements').textContent = headers.join(', ') || '—';
 
+  // Units (saved on the series; asked here once if the series predates the field)
+  document.getElementById('smlUnits').value   = s.units || '';
+  document.getElementById('smlMixed').checked = !!s.mixed;
+  document.getElementById('smlUnits').disabled = !!s.mixed;
+
   // Reset process selection
   document.getElementById('smlProcessBinary').checked = false;
   document.getElementById('smlProcessUnits').checked  = false;
@@ -1404,8 +1436,21 @@ async function openSmlModal(viewId, seriesId) {
   const tsuPerCol = Math.max(1, Math.ceil((s.length || 0) / 250));
   updateSmlTsuDisplay(headers.length * tsuPerCol);
 
+  onSmlUnitsChange();
   updateSmlPreview();
   openModal('smlModal');
+}
+
+// Mixed units: warn, grey out Supply & Demand (and drop it if it was selected).
+function onSmlUnitsChange() {
+  const mixed = document.getElementById('smlMixed').checked;
+  const u = document.getElementById('smlUnits');
+  u.disabled = mixed; if (mixed) u.value = '';
+  document.getElementById('smlUnitsWarn').style.display = mixed ? 'block' : 'none';
+  const dm = document.getElementById('smlProcessDM');
+  const opt = dm.querySelector('option[value="supply"]');
+  if (opt) opt.disabled = mixed;
+  if (mixed && dm.value === 'supply') { dm.value = ''; updateSmlPreview(); }
 }
 
 function getSelectedProcess() {
@@ -1457,6 +1502,17 @@ async function submitSmlJob() {
   errEl.classList.remove('show');
 
   if (!process) { errEl.textContent = 'Select a measurement type (Binary, Units, or a Decision Machine).'; errEl.classList.add('show'); return; }
+
+  const unitsText = document.getElementById('smlUnits').value.trim();
+  const unitsMixed = document.getElementById('smlMixed').checked;
+  if (process === 'supply' && unitsMixed) { errEl.textContent = 'Supply & Demand is not available for Mixed units.'; errEl.classList.add('show'); return; }
+  if (process === 'supply' && !unitsText) { errEl.textContent = 'Enter the units for this series (Supply & Demand needs one set of units).'; errEl.classList.add('show'); return; }
+  if (unitsText !== (s.units || '') || unitsMixed !== !!s.mixed) {
+    try {
+      const r = await api('PUT', `/api/views/${v.id}/series/${s.id}/units`, { units: unitsText, mixed: unitsMixed });
+      s.units = r.units; s.mixed = r.mixed;
+    } catch (e) { errEl.textContent = 'Could not save units: ' + e.message; errEl.classList.add('show'); return; }
+  }
 
   const headers      = (s.headers || []).slice(1);
   const measurements = headers.join(',');
@@ -1601,8 +1657,20 @@ function openUploadModal(viewId) {
   openModal('uploadModal');
 }
 
+function unitsOk(text, mixed) { return mixed || String(text || '').trim() !== ''; }
+function updateUploadReady() {
+  const ok = unitsOk(document.getElementById('uploadUnits').value, document.getElementById('uploadMixed').checked);
+  document.getElementById('confirmUpload').disabled = !(pendingUpload && ok);
+}
+function toggleUploadMixed() {
+  const m = document.getElementById('uploadMixed').checked, u = document.getElementById('uploadUnits');
+  u.disabled = m; if (m) u.value = '';
+  updateUploadReady();
+}
 function resetUploadModal() {
   pendingUpload = null; pendingRawFile = null;
+  document.getElementById('uploadUnits').value = ''; document.getElementById('uploadUnits').disabled = false;
+  document.getElementById('uploadMixed').checked = false;
   document.getElementById('uploadError').classList.remove('show');
   document.getElementById('uploadSuccess').classList.remove('show');
   document.getElementById('confirmUpload').disabled = true;
@@ -1690,7 +1758,7 @@ function parseAndValidateCSV(text, filename) {
   pendingUpload = { filename, colCount: dataHeaders.length, rowCount: dates.length, autoHeader: dataHeaders.join(', ') };
   sucEl.textContent = `✓ ${dates.length} rows · ${dataHeaders.length} measurement${dataHeaders.length > 1 ? 's' : ''}: ${dataHeaders.join(', ')}`;
   sucEl.classList.add('show');
-  document.getElementById('confirmUpload').disabled = false;
+  updateUploadReady();
   document.getElementById('dropZone').innerHTML =
     `<p style="color:var(--green);font-weight:500">${escHtml(filename)}</p><small style="color:var(--text-faint)">${escHtml(dataHeaders.join(', '))}</small>`;
 }
@@ -1710,6 +1778,8 @@ async function confirmUpload() {
     const fd = new FormData();
     fd.append('file', pendingRawFile);
     fd.append('header', pendingUpload.autoHeader);
+    fd.append('units', document.getElementById('uploadUnits').value.trim());
+    fd.append('mixed', document.getElementById('uploadMixed').checked ? '1' : '');
     const res = await fetch(`/api/views/${uploadViewId}/series`, { method: 'POST', body: fd });
     if (!res.ok) { throw new Error(await res.text()); }
     const newSeries = await res.json();

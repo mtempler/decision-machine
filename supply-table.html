@@ -225,6 +225,8 @@
 <script>
 const params  = new URLSearchParams(window.location.search);
 const jobFile = params.get('file');
+let UNITS = '';   // as typed by the user at upload; '' = unknown (labels fall back to plain text)
+const unitsHtml = () => UNITS ? ' <span style="text-transform:none">(' + escHtml(UNITS) + ')</span>' : '';
 
 async function init() {
   if (!jobFile) { showError('No file specified.'); return; }
@@ -238,6 +240,11 @@ async function init() {
                                    : 'Failed to load file (HTTP ' + res.status + ').');
       return;
     }
+    try {
+      const jl = await (await fetch('/api/jobfiles')).json();
+      const me = jl.find(f => f.filename === jobFile);
+      if (me && me.units && !me.mixed) UNITS = me.units;
+    } catch (_) {}
     render(await res.text());
   } catch (e) { showError('Could not load file: ' + e.message); }
 }
@@ -299,7 +306,7 @@ function render(text) {
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Symbol</th><th>Actual Supply</th><th>Minimum-Cost Supply</th><th class="hist">History</th></tr></thead>
+          <thead><tr><th>Symbol</th><th>Actual Supply${unitsHtml()}</th><th>Minimum-Cost Supply${unitsHtml()}</th><th class="hist">History</th></tr></thead>
           <tbody>
             ${units.map((u, k) => `<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COLORS[k % COLORS.length]};margin-right:10px"></span>${escHtml(u.name)}</td><td>${fmt(u.actual)}</td><td>${fmt(u.optimal)}</td>
               <td class="hist"><input type="checkbox" ${visible[k] ? 'checked' : ''} onchange="toggleUnit(${k}, this.checked)" title="Show ${escHtml(u.name)} history"></td></tr>`).join('')}
@@ -394,7 +401,7 @@ function drawHistory() {
   }
   ctx.save(); ctx.translate(13, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillStyle = dim;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '11px DM Sans, sans-serif';
-  ctx.fillText('Hourly supply (MWh)', 0, 0); ctx.restore();
+  ctx.fillText(UNITS ? 'Hourly supply (' + UNITS + ')' : 'Hourly supply', 0, 0); ctx.restore();
 
   ctx.save(); ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip(); ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
   for (const k of idx) {
