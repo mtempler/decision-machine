@@ -289,7 +289,7 @@ function render(text) {
 
   const sumA = units.reduce((s, u) => s + u.actual, 0);
   const sumO = units.reduce((s, u) => s + u.optimal, 0);
-  const fmt  = v => Math.round(v).toLocaleString('en-US');
+  const fmt  = v => v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });   // one decimal, same as the plot tooltip
   const asOf = isNaN(best) ? last[1] : new Date(best).toISOString().slice(0, 16).replace('T', ' ');
   const warn = Math.abs(sumA - sumO) > 0.5;
 

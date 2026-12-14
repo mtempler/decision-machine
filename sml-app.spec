@@ -20,6 +20,8 @@ a = Analysis(
         ('pdfs-table.html',   '.'),
         ('supply-table.html', '.'),
         ('setup.html',        '.'),
+        # Starter data: server.py creates the Energy view from this on first launch
+        ('seed/energy',       'seed/energy'),
         # Region config — must ship for /api/regions (and setup.html's
         # region dropdown) to have anything to read; launcher.py refreshes
         # it into BASE_DIR on every launch, same as the HTML above.

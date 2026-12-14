@@ -952,6 +952,7 @@ def dismiss_all_errorfiles():
 
 # ── CSV validation ────────────────────────────────────
 _INVALID_VALUES  = {'nan', 'inf', '-inf', '+inf'}
+_NUM_RE = re.compile(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$')   # same pattern as NUM_RE in index.html
 _VALID_HEADER_RE = re.compile(r'^[A-Za-z0-9_ \-\.]+$')
 
 # Timestamps are UTC. Accepted: YYYY-MM-DD, or YYYY-MM-DD[ T]H:MM[:SS] with optional trailing Z.
@@ -968,31 +969,43 @@ def _valid_timestamp(s):
     return True
 
 def parse_csv_meta(path):
+    # NOTE: keep these rules identical to parseAndValidateCSV() in index.html.
     with open(path, newline='', encoding='utf-8-sig') as fh:
         rows = [r for r in csv.reader(fh) if any(c.strip() for c in r)]
     if len(rows) < 2: raise ValueError('Need header + at least one data row.')
     headers = [h.strip() for h in rows[0]]
     while headers and not headers[-1]: headers.pop()
     if len(headers) < 2: raise ValueError('Need at least date + one numeric column.')
-    # Validate header characters (skip col 0 — date column)
-    for h in headers[1:]:
+    # Headers (skip col 0 — the date column): non-empty, plain characters only, no duplicates.
+    # Units go in the Units field, not in the header.
+    for n, h in enumerate(headers[1:], 2):
+        if not h:
+            raise ValueError(f'Column {n} has an empty header. Every column needs a name.')
         if not _VALID_HEADER_RE.match(h):
             bad_chars = ', '.join(sorted({c for c in h if not re.match(r'[A-Za-z0-9_ \-\.]', c)}))
-            raise ValueError(f'Column header "{h}" contains invalid characters: {bad_chars}. '
-                             f'Headers may only contain letters, numbers, spaces, hyphens, underscores, and dots.')
+            raise ValueError(f'Column header "{h}" contains characters that are not allowed: {bad_chars}. '
+                             f'Use only letters, numbers, spaces, hyphens, underscores and dots. '
+                             f'Put units in the Units field instead.')
+    seen = set()
+    for h in headers:
+        if h in seen:
+            raise ValueError(f'Duplicate column header "{h}". Each column needs a unique name.')
+        seen.add(h)
     dates = []
     for i, row in enumerate(rows[1:], 2):
         d = row[0].strip() if row else ''
+        if any(c.strip() for c in row[len(headers):]):
+            raise ValueError(f'Row {i}: has more columns than the header ({len(headers)}). Remove the extra values or add headers.')
         if not _valid_timestamp(d):
-            raise ValueError(f'Row {i}: bad timestamp "{d}". Use YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (UTC).')
+            raise ValueError(f'Row {i}: invalid timestamp "{d}". Use YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (UTC).')
         dates.append(d)
         # Check numeric columns for NaN, inf, and empty cells
         for j, col_name in enumerate(headers[1:], 1):
             val = row[j].strip() if j < len(row) else ''
             if val == '':
-                raise ValueError(f'Row {i}, column "{col_name}": empty cell. Fill or remove before uploading.')
-            if val.lower() in _INVALID_VALUES:
-                raise ValueError(f'Row {i}, column "{col_name}": invalid value "{val}". Fix or remove before uploading.')
+                raise ValueError(f'Row {i}, column "{col_name}": missing value. Fill or remove before uploading.')
+            if val.lower() in _INVALID_VALUES or not _NUM_RE.match(val):
+                raise ValueError(f'Row {i}, column "{col_name}": "{val}" is not a number. Fix or remove before uploading.')
     length = len(dates)
     warning = ''
     if length < 30:
@@ -1413,6 +1426,58 @@ def archive_compression_thread():
         compress_old_archives()
 
 
+# ── Built-in starter views ────────────────────────────
+# The Energy view (Belews Creek, Feb 2025) ships inside the exe under seed/energy/ and is
+# created on first launch, so a new install has data to try right away. It is created
+# once only: a marker in data/seeded.json stops it coming back if the user deletes it,
+# and an existing view with the same slug is never touched. Files are copied into input/
+# like any upload and validated with the same parse_csv_meta().
+SEED_DIR = (Path(sys._MEIPASS) if getattr(sys, 'frozen', False) else Path(__file__).parent) / 'seed'
+SEED_VIEWS = {
+    'energy': {
+        'title': 'Energy', 'slug': 'energy', 'category': 'Energy',
+        'notes': 'Belews Creek, Feb 2025. Hourly, UTC: demand, cost, NOx, CO2.',
+        'series': [  # (file, units, mixed)
+            ('duke_plant_8042_units_Demand_Feb2025.csv',    'MWh',    False),
+            ('duke_plant_8042_units_Cost_Feb2025.csv',      '$/MWh',  False),
+            ('duke_plant_8042_units_nox_Feb2025.csv',       'g/MWh',  False),
+            ('duke_plant_8042_units_co2_Feb2025.csv',       'kg/MWh', False),
+            ('duke_plant_8042_units_Emissions_Feb2025.csv', '',       True),
+        ],
+    },
+}
+
+def seed_builtin_views():
+    try:
+        done = read_json(DATA / 'seeded.json', {})
+        views = read_json(VIEWS_FILE, [])
+        for key, spec in SEED_VIEWS.items():
+            if key in done or any(v.get('slug') == spec['slug'] for v in views):
+                continue
+            series = []
+            for fname, units, mixed in spec['series']:
+                src = SEED_DIR / key / fname
+                if not src.exists():
+                    logging.warning(f'Seed: {src} missing, skipped'); continue
+                try: meta = parse_csv_meta(src)
+                except ValueError as e:
+                    logging.warning(f'Seed: {fname} failed validation ({e}), skipped'); continue
+                stored = f'seed_{fname}'
+                shutil.copy2(str(src), str(INPUT / stored))
+                series.append({'id': 'series-' + uuid.uuid4().hex[:10], 'name': fname, 'filename': stored,
+                               'header': ','.join(meta['headers'][1:]), 'uploadedAt': now(),
+                               'headers': meta['headers'], 'dateRange': meta['dateRange'],
+                               'length': meta['length'], 'units': units, 'mixed': mixed})
+            if not series: continue
+            views.insert(0, {'id': 'view-' + uuid.uuid4().hex[:10], 'title': spec['title'], 'slug': spec['slug'],
+                             'category': spec['category'], 'notes': spec['notes'], 'createdAt': now(), 'series': series})
+            done[key] = now()
+            write_json(VIEWS_FILE, views); write_json(DATA / 'seeded.json', done)
+            logging.info(f"Seed: created view '{spec['title']}' with {len(series)} series")
+    except Exception as e:                      # never block startup on seeding
+        logging.warning(f'Seed: skipped ({e})')
+
+
 # ── Start background threads ──────────────────────────
 # Frozen build (launcher.py, debug=False): no Werkzeug reloader is ever
 # involved, so this is the only process — always start.
@@ -1422,6 +1487,7 @@ def archive_compression_thread():
 # top-to-bottom, so without this check both would start their own S3 agent /
 # file watcher / archive-compressor threads — start only in the child.
 if getattr(sys, 'frozen', False) or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
+    seed_builtin_views()
     _downloaded_this_session = set()
 
     # Pre-populate with any files already in watch_path that haven't

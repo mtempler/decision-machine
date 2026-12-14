@@ -253,7 +253,7 @@
   .series-row.clickable-series:hover .series-arrow { opacity: 1; color: var(--blue); }
   .series-row-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .series-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; }
-  .series-name { font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+  .series-name { font-weight: 500; color: var(--text); overflow-wrap: anywhere; word-break: break-all; line-height: 1.25; max-width: 190px; }
   .series-meta { font-size: 10px; color: var(--text-faint); font-family: 'DM Mono', monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
   .series-actions { display: flex; gap: 3px; flex-shrink: 0; align-items: center; }
   .series-del {
@@ -1732,6 +1732,7 @@ function parseCSVRows(text) {
   return rows;
 }
 
+const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;   // same pattern as _NUM_RE in server.py
 function parseAndValidateCSV(text, filename) {
   const errEl = document.getElementById('uploadError');
   const sucEl = document.getElementById('uploadSuccess');
@@ -1742,17 +1743,35 @@ function parseAndValidateCSV(text, filename) {
   while (headers.length > 0 && !headers[headers.length-1]) headers.pop();
   if (headers.length < 2) { showUploadError('Need at least two columns: a date column and one numeric column.'); return; }
   const dataHeaders = headers.slice(1);
+  // Same rules as the server's parse_csv_meta(): keep them identical.
+  for (let n = 0; n < dataHeaders.length; n++) {
+    const hd = dataHeaders[n];
+    if (!hd) { showUploadError(`Column ${n + 2} has an empty header. Every column needs a name.`); return; }
+    if (!/^[A-Za-z0-9_ .\-]+$/.test(hd)) {
+      const bad = [...new Set([...hd].filter(c => !/[A-Za-z0-9_ .\-]/.test(c)))].join(', ');
+      showUploadError(`Column header "${hd}" contains characters that are not allowed: ${bad}. Use only letters, numbers, spaces, hyphens, underscores and dots. Put units in the Units field instead.`);
+      return;
+    }
+  }
+  const seenHeaders = new Set();
+  for (const hd of headers) {
+    if (seenHeaders.has(hd)) { showUploadError(`Duplicate column header "${hd}". Each column needs a unique name.`); return; }
+    seenHeaders.add(hd);
+  }
   const dates = [];
   for (let i = 1; i < rows.length; i++) {
     const cols = rows[i];
+    if (cols.slice(headers.length).some(c => c !== '')) {
+      showUploadError(`Row ${i+1}: has more columns than the header (${headers.length}). Remove the extra values or add headers.`); return;
+    }
     while (cols.length < headers.length) cols.push('');
     cols.length = headers.length;
     if (isNaN(tsParse(cols[0]))) { showUploadError(`Row ${i+1}: invalid timestamp "${cols[0]}". Use YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (UTC).`); return; }
     dates.push(cols[0]);
     for (let j = 0; j < dataHeaders.length; j++) {
       const val = cols[j+1];
-      if (!val) { showUploadError(`Row ${i+1}, column "${dataHeaders[j]}": missing value.`); return; }
-      if (isNaN(parseFloat(val))) { showUploadError(`Row ${i+1}, column "${dataHeaders[j]}": "${val}" is not a number.`); return; }
+      if (!val) { showUploadError(`Row ${i+1}, column "${dataHeaders[j]}": missing value. Fill or remove before uploading.`); return; }
+      if (!NUM_RE.test(val)) { showUploadError(`Row ${i+1}, column "${dataHeaders[j]}": "${val}" is not a number. Fix or remove before uploading.`); return; }
     }
   }
   pendingUpload = { filename, colCount: dataHeaders.length, rowCount: dates.length, autoHeader: dataHeaders.join(', ') };
