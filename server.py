@@ -295,6 +295,22 @@ def find(lst, id_): return next((x for x in lst if x.get('id') == id_), None)
 
 app = Flask(__name__)
 
+# ── HTTP errors ───────────────────────────────────────
+# Werkzeug has no class for 402, so abort(402, ...) raised LookupError and the user got a
+# bare 500. Register it. API errors are returned as {"error": message} JSON, which is what
+# the dashboard's error handling reads (data.error); pages keep the default HTML response.
+class PaymentRequired(HTTPException):
+    code = 402
+    description = 'Payment required.'
+app.aborter.mapping.setdefault(402, PaymentRequired)
+
+@app.errorhandler(HTTPException)
+def api_http_error(e):
+    if request.path.startswith('/api/'):
+        return jsonify({'error': e.description or e.name}), e.code
+    return e
+
+
 # ── Static ────────────────────────────────────────────
 @app.route('/')
 def root():
@@ -600,7 +616,7 @@ def request_upgrade():
             detail = json.loads(detail).get('error', detail)
         except Exception:
             pass
-        abort(e.code, detail or 'Upgrade request failed')
+        abort(e.code if e.code in app.aborter.mapping else 502, detail or 'Upgrade request failed')
     except Exception as e:
         abort(502, f'Could not reach the upgrade service: {e}')
 

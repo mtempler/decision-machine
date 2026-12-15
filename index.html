@@ -251,9 +251,9 @@
   .series-row.clickable-series:hover { border-color: var(--blue); background: var(--blue-subtle); }
   .series-arrow { color: var(--text-faint); opacity: 0; transition: opacity 0.15s; }
   .series-row.clickable-series:hover .series-arrow { opacity: 1; color: var(--blue); }
-  .series-row-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .series-row-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
   .series-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; }
-  .series-name { font-weight: 500; color: var(--text); overflow-wrap: anywhere; word-break: break-all; line-height: 1.25; max-width: 190px; }
+  .series-name { font-weight: 500; color: var(--text); overflow-wrap: anywhere; word-break: break-all; line-height: 1.25; }
   .series-meta { font-size: 10px; color: var(--text-faint); font-family: 'DM Mono', monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
   .series-actions { display: flex; gap: 3px; flex-shrink: 0; align-items: center; }
   .series-del {
@@ -986,6 +986,13 @@ let smlViewId       = null;
 let smlSeriesId     = null;
 
 // ── API ────────────────────────────────────────────────
+// Error text from a failed response: {"error": "..."} JSON from the server, else the body with any HTML tags removed.
+async function errText(res) {
+  const raw = await res.text().catch(() => '');
+  try { const j = JSON.parse(raw); if (j && j.error) return String(j.error); } catch (_) {}
+  return raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || res.statusText;
+}
+
 async function api(method, path, body) {
   const opts = { method, headers: {} };
   if (body && !(body instanceof FormData)) {
@@ -995,7 +1002,7 @@ async function api(method, path, body) {
     opts.body = body;
   }
   const res = await fetch(path, opts);
-  if (!res.ok) { const msg = await res.text().catch(() => res.statusText); throw new Error(msg || res.statusText); }
+  if (!res.ok) throw new Error(await errText(res));
   if (res.status === 204) return null;
   return res.json();
 }
@@ -1209,7 +1216,7 @@ function navigateJobFile(event, navBase, filename) {
 async function deleteArchivedFile(filename) {
   try {
     const res = await fetch('/api/archivedfiles/' + encodeURIComponent(filename) + '/delete', { method: 'POST' });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(await errText(res));
     archivedfiles = archivedfiles.filter(f => f.filename !== filename);
     renderAll();
     showToast('File deleted');
@@ -1220,7 +1227,7 @@ async function deleteArchivedFile(filename) {
 async function deleteErrorFile(filename) {
   try {
     const res = await fetch('/api/errorfiles/' + encodeURIComponent(filename) + '/delete', { method: 'POST' });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(await errText(res));
     errorfiles = errorfiles.filter(f => f.filename !== filename);
     renderAll();
     showToast('Error dismissed');
@@ -1230,7 +1237,7 @@ async function deleteErrorFile(filename) {
 async function deleteJobFile(filename) {
   try {
     const res = await fetch('/api/jobfiles/' + encodeURIComponent(filename) + '/delete', { method: 'POST' });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(await errText(res));
     jobfiles = jobfiles.filter(f => f.filename !== filename);
     renderAll();
     showToast('File deleted');
@@ -1247,7 +1254,7 @@ async function archiveAll(slug, cellClass) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filenames: toArchive.map(f => f.filename) })
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(await errText(res));
     const archived = toArchive.map(f => ({ ...f }));
     jobfiles      = jobfiles.filter(f => !toArchive.find(a => a.filename === f.filename));
     archivedfiles = [...archived, ...archivedfiles];
@@ -1259,7 +1266,7 @@ async function archiveAll(slug, cellClass) {
 async function restoreJobFile(filename) {
   try {
     const res = await fetch('/api/archivedfiles/' + encodeURIComponent(filename) + '/restore', { method: 'POST' });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(await errText(res));
     const f = archivedfiles.find(f => f.filename === filename);
     if (f) {
       archivedfiles = archivedfiles.filter(a => a.filename !== filename);
@@ -1800,7 +1807,7 @@ async function confirmUpload() {
     fd.append('units', document.getElementById('uploadUnits').value.trim());
     fd.append('mixed', document.getElementById('uploadMixed').checked ? '1' : '');
     const res = await fetch(`/api/views/${uploadViewId}/series`, { method: 'POST', body: fd });
-    if (!res.ok) { throw new Error(await res.text()); }
+    if (!res.ok) { throw new Error(await errText(res)); }
     const newSeries = await res.json();
     const v = views.find(v => v.id === uploadViewId);
     if (v) v.series.push(newSeries);
@@ -1891,7 +1898,7 @@ async function submitPasswordChange() {
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ new_password: pw1 })
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(await errText(res));
     document.getElementById('authNewPassword').value = '';
     document.getElementById('authNewPasswordConfirm').value = '';
     hidePasswordChangeBanner();
