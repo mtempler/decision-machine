@@ -7,10 +7,10 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #06090f; --surface: #0d1420; --surface2: #111927;
-    --border: #1e2d45; --border2: #253650;
-    --blue: #2e7eff; --blue-glow: rgba(46,126,255,0.15);
-    --text: #e8edf5; --text-dim: #8a9ab5; --text-faint: #4a5c78;
+    --bg: #708090; --on-bg: #ffffff; --surface: transparent; --surface2: #ffffff;
+    --border: rgba(255,255,255,0.85); --border2: #ffffff;
+    --blue: #21c2f8; --blue-glow: rgba(33,194,248,0.25);
+    --text: #ffffff; --text-dim: #ffffff; --text-faint: #f1f4f7;
     --green: #2de8a0; --red: #ff4d6a; --amber: #ffb347;
     --amber-glow: rgba(255,179,71,0.12);
     --radius: 14px; --radius-sm: 8px;
@@ -20,67 +20,66 @@
   body::before {
     content: ''; position: fixed; top: -200px; left: 50%; transform: translateX(-50%);
     width: 800px; height: 500px;
-    background: radial-gradient(ellipse, rgba(46,126,255,0.07) 0%, transparent 70%);
+    background: none;
     pointer-events: none; z-index: 0;
   }
 
   /* ── HEADER ── */
   header {
-    border-bottom: 1px solid var(--border); padding: 0 40px;
-    background: rgba(6,9,15,0.88); backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(255,255,255,0.35); padding: 0 40px;
+    background: rgba(112,128,144,0.94); backdrop-filter: blur(20px);
     position: sticky; top: 0; z-index: 100;
   }
   .header-inner { max-width: 900px; margin: 0 auto; height: 64px; display: flex; align-items: center; }
-  .logo { font-family: 'DM Serif Display', serif; font-size: 20px; color: var(--text); text-decoration: none; display: flex; align-items: center; gap: 10px; }
-  .logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 12px var(--blue); animation: pulse 2s ease-in-out infinite; }
+  .logo { font-family: 'DM Serif Display', serif; font-size: 20px; color: var(--on-bg); text-decoration: none; display: flex; align-items: center; gap: 10px; }
+  .logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 8px var(--blue); animation: pulse 2s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { box-shadow: 0 0 8px var(--blue); } 50% { box-shadow: 0 0 22px var(--blue); } }
 
   /* ── MAIN ── */
   main { flex: 1; max-width: 540px; margin: 0 auto; padding: 60px 24px 80px; position: relative; z-index: 1; width: 100%; }
 
-  h1 { font-family: 'DM Serif Display', serif; font-size: 36px; margin-bottom: 12px; }
-  .subtitle { font-size: 15px; color: var(--text-dim); line-height: 1.6; margin-bottom: 40px; }
+  h1 { font-family: 'DM Serif Display', serif; font-size: 36px; margin-bottom: 12px; color: var(--on-bg); }
+  h1::after { content:''; display:block; width:50px; height:2px; background:var(--blue); margin-top:14px; }
+  .subtitle { font-size: 15px; color: var(--on-bg); line-height: 1.6; margin-bottom: 40px; }
 
   /* ── FORM CARD ── */
   .form-card {
     background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 32px; position: relative; overflow: hidden;
-  }
-  .form-card::before {
-    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
-    background: linear-gradient(90deg, var(--blue), rgba(46,126,255,0.3), transparent);
+    border-radius: 2px; border-width: 2px; padding: 32px; position: relative; overflow: hidden;
   }
 
   .form-group { margin-bottom: 20px; }
   .form-label {
     display: block; font-size: 12px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.08em; color: var(--text-faint); margin-bottom: 7px;
+    letter-spacing: 0.08em; color: #ffffff; margin-bottom: 7px;
   }
   .form-input {
     width: 100%; background: var(--surface2); border: 1px solid var(--border);
-    border-radius: var(--radius-sm); padding: 10px 14px; color: var(--text);
+    border-radius: 2px; padding: 11px 14px; color: #131c27; border-color: #ffffff;
     font-size: 14px; font-family: 'DM Sans', sans-serif; outline: none;
     transition: border-color 0.2s, box-shadow 0.2s;
   }
-  .form-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-glow); }
-  .form-input::placeholder { color: var(--text-faint); }
+  .form-input:focus { border-color: var(--blue); outline: 2px solid var(--blue); outline-offset: 1px; box-shadow: 0 0 0 3px var(--blue-glow); }
+  .form-input::placeholder { color: #6b7a8c; }
 
-  .form-hint { font-size: 12px; color: var(--text-faint); margin-top: 5px; line-height: 1.5; }
+  .form-hint { font-size: 13px; color: var(--text-faint); margin-top: 5px; line-height: 1.5; }
 
   .btn-primary {
-    width: 100%; padding: 12px 20px; border-radius: var(--radius-sm);
-    background: var(--blue); border: none; color: #fff;
-    font-size: 14px; font-weight: 600; font-family: 'DM Sans', sans-serif;
-    cursor: pointer; transition: background 0.2s; margin-top: 8px;
+    width: 100%; padding: 14px 20px; border-radius: 2px;
+    background: transparent; border: 2px solid #fff; color: #fff;
+    font-size: 15px; font-weight: 700; font-family: 'DM Sans', sans-serif;
+    text-transform: uppercase; letter-spacing: 0.04em;
+    cursor: pointer; transition: background 0.2s, color 0.2s; margin-top: 8px;
     display: flex; align-items: center; justify-content: center; gap: 8px;
   }
-  .btn-primary:hover { background: #1a6ef5; }
+  .btn-primary:hover { background: #fff; color: #4a5a6b; }
+  .btn-primary:hover .spinner { border-color: rgba(74,90,107,0.3); border-top-color: #4a5a6b; }
   .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 
   .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .error-msg { font-size: 13px; color: var(--red); margin-top: 14px; display: none; }
+  .error-msg { font-size: 14px; color: #fff; background: #b3122f; padding: 9px 12px; border-radius: 2px; margin-top: 14px; display: none; }
   .error-msg.show { display: block; }
 
   /* ── SUCCESS PANEL ── */
@@ -90,7 +89,7 @@
   .success-panel.show { display: block; }
   .success-icon { font-size: 40px; margin-bottom: 16px; }
   .success-title { font-family: 'DM Serif Display', serif; font-size: 24px; margin-bottom: 10px; }
-  .success-body { font-size: 14px; color: var(--text-dim); line-height: 1.7; }
+  .success-body { font-size: 15px; color: var(--text-dim); line-height: 1.7; }
   .success-custid {
     display: inline-block; margin: 16px 0; padding: 8px 16px;
     background: var(--surface2); border: 1px solid var(--border);
@@ -99,8 +98,8 @@
   }
 
   /* ── FOOTER ── */
-  footer { text-align: center; padding: 24px; font-size: 12px; color: var(--text-faint); border-top: 1px solid var(--border); }
-  footer a { color: var(--text-faint); }
+  footer { text-align: center; padding: 24px; font-size: 13px; color: var(--on-bg); border-top: 1px solid rgba(255,255,255,0.35); }
+  footer a { color: var(--on-bg); }
 
   @media (max-width: 600px) {
     header { padding: 0 16px; }
@@ -123,7 +122,7 @@
 
 <main>
   <h1>Get SML-T</h1>
-  <p class="subtitle">Register to receive your personalised SML-T training app for Windows. Your download link will be emailed to you.</p>
+  <p class="subtitle">Register to receive your personalised SML-T training app for Windows. We will email you a link to confirm your address, then your download link.</p>
 
   <div class="form-card">
 
@@ -131,7 +130,7 @@
       <div class="form-group">
         <label class="form-label" for="email">Email *</label>
         <input class="form-input" type="email" id="email" placeholder="you@example.com" autocomplete="email">
-        <div class="form-hint">Your download link will be sent here.</div>
+        <div class="form-hint">We will send a confirmation link here.</div>
       </div>
 
       <div class="error-msg" id="errorMsg"></div>
@@ -145,12 +144,9 @@
       <div class="success-icon">✉️</div>
       <div class="success-title">Check your inbox</div>
       <div class="success-body">
-        We sent a confirmation link to<br>
-        <strong id="successEmail"></strong><br>
-        Click it to confirm your email address. Then a second email<br>
-        will arrive with your SML-T download link and customer ID.<br><br>
-        The confirmation link is valid for 24 hours. Download and install<br>
-        SML-T within 7 days of the second email.
+        <p>We sent a confirmation link to<br><strong id="successEmail"></strong></p>
+        <p style="margin-top:14px;">Click it to confirm your email address. Then a second email will arrive with your SML-T download link and customer ID.</p>
+        <p style="margin-top:14px;">The confirmation link is valid for 24 hours. Download and install SML-T within 7 days of the second email.</p>
       </div>
     </div>
 
