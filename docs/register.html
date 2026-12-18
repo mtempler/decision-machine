@@ -69,7 +69,6 @@
     border-color: var(--border);
   }
   .form-input[readonly]:focus { border-color: var(--border); box-shadow: none; }
-  .form-hint { font-size: 12px; color: var(--text-faint); margin-top: 5px; line-height: 1.5; }
 
   /* ── PLATFORM CONFIRM ── */
   .platform-card {
@@ -163,12 +162,6 @@
         <input class="form-input" type="email" id="email" placeholder="you@example.com" autocomplete="email">
       </div>
 
-      <div class="form-group">
-        <label class="form-label" for="password">Password *</label>
-        <input class="form-input" type="password" id="password" placeholder="Choose a password" autocomplete="new-password">
-        <div class="form-hint">You'll use this to sign into SML-App — choose something you'll remember.</div>
-      </div>
-
       <!-- Platform confirmation -->
       <div class="platform-card" id="platformCard" style="display:none;">
         <div class="platform-header">
@@ -251,11 +244,10 @@ function confirmPlatform(yes) {
 }
 
 async function submitForm() {
-  const custid   = document.getElementById('custid').value.trim();
-  const email    = document.getElementById('email').value.trim();
-  const password = document.getElementById('password').value;
-  const errorEl  = document.getElementById('errorMsg');
-  const btn      = document.getElementById('submitBtn');
+  const custid  = document.getElementById('custid').value.trim();
+  const email   = document.getElementById('email').value.trim();
+  const errorEl = document.getElementById('errorMsg');
+  const btn     = document.getElementById('submitBtn');
 
   errorEl.classList.remove('show');
 
@@ -265,10 +257,6 @@ async function submitForm() {
   }
   if (!email.includes('@')) {
     errorEl.textContent = 'Please enter a valid email address.';
-    errorEl.classList.add('show'); return;
-  }
-  if (!password) {
-    errorEl.textContent = 'Please choose a password.';
     errorEl.classList.add('show'); return;
   }
   // If platform card shown, require confirmation
@@ -287,7 +275,6 @@ async function submitForm() {
       body:    JSON.stringify({
         custid,
         email,
-        password,
         region:        'us-east-1',
         platform_os:   osParam,
         platform_arch: archParam,
